@@ -1,5 +1,6 @@
 import { getVideoInfo } from "../services/ytdlp.service.js";
 import { downloadVideo } from "../services/ytdlp.service.js";
+import { getDownloadProgress } from "../services/ytdlp.service.js";
 import fs from "fs";
 import path from "path";
 import { DOWNLOADS_DIR, ensureDownloadsDir } from "../config/downloads.js";
@@ -96,5 +97,23 @@ export function downloadFile(req, res) {
     if (error) {
       console.error("File delivery error:", error);
     }
+  });
+}
+
+export function getDownloadStatus(req, res) {
+  const { jobId } = req.params;
+
+  const job = getDownloadProgress(jobId);
+
+  if (!job) {
+    return res.status(404).json({
+      success: false,
+      message: "Download job not found"
+    });
+  }
+
+  res.json({
+    success: true,
+    data: job
   });
 }
