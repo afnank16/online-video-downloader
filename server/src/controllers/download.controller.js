@@ -5,15 +5,26 @@ import fs from "fs";
 import path from "path";
 import { DOWNLOADS_DIR, ensureDownloadsDir } from "../config/downloads.js";
 
+function isValidVideoUrl(value) {
+  if (typeof value !== "string") return false;
+
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
 
 //function to get video information
 export async function extractVideoInfo(req, res) {
   try {
-    const { url } = req.body;
+    const { url } = req.body || {};
 
-    if (!url) {
+    if (!isValidVideoUrl(url)) {
       return res.status(400).json({
-        message: "Video URL is required"
+        success: false,
+        message: "A valid HTTP or HTTPS video URL is required"
       });
     }
 
@@ -25,9 +36,9 @@ export async function extractVideoInfo(req, res) {
     });
 
   } catch (error) {
-    res.status(500).json({
+    res.status(502).json({
       success: false,
-      message: "Failed to extract video information"
+      message: error.message || "Failed to extract video information"
     });
   }
 }
@@ -35,23 +46,19 @@ export async function extractVideoInfo(req, res) {
 //function to download video
 export async function startDownload(req, res) {
   try {
-    const { url, quality } = req.body;
+    const { url, quality } = req.body || {};
 
     const allowedQualities = [360, 480, 720, 1080, 1440, 2160];
+    const numericQuality = Number(quality);
 
-    if (!url || !allowedQualities.includes(Number(quality))) {
+    if (!isValidVideoUrl(url) || !allowedQualities.includes(numericQuality)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid URL or quality"
+        message: "A valid HTTP or HTTPS URL and supported quality are required"
       });
     }
 
-    // const result = await downloadVideo(
-    //   url,
-    //   Number(quality)
-    // );
-
-    const result = downloadVideo(url, quality);
+    const result = downloadVideo(url, numericQuality);
 
     res.json({
       success: true,

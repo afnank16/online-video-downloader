@@ -56,7 +56,9 @@ export function downloadVideo(url, quality) {
     `${jobId}.%(ext)s`
   );
 
-  const format = `bestvideo[height<=${quality}][ext=mp4]+bestaudio[ext=m4a]/best[height<=${quality}][ext=mp4]`;
+  const format =
+    `bv*[height<=${quality}][ext=mp4]+ba[ext=m4a]/` +
+    `b[height<=${quality}][ext=mp4]/bv*[height<=${quality}]+ba/b[height<=${quality}]/b`;
 
   downloadJobs.set(jobId, {
     progress: 0,
@@ -73,14 +75,16 @@ export function downloadVideo(url, quality) {
     "--merge-output-format", "mp4",
     "-o", outputPath,
     url
-  ]);
+  ], {
+    windowsHide: true
+  });
 
   let output = "";
 
   const updateProgress = (chunk) => {
     output += chunk.toString();
 
-    const lines = output.split(/\r?\n/);
+    const lines = output.split(/[\r\n]+/);
     output = lines.pop() || "";
 
     for (const line of lines) {
