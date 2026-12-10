@@ -1,7 +1,10 @@
 import express from "express";
-import { extractVideoInfo } from "../controllers/download.controller.js";
-import { startDownload } from "../controllers/download.controller.js";
-import { downloadFile } from "../controllers/download.controller.js";
+import {
+  getVideoInfo,
+  startDownload,
+  downloadFile,
+  getDownloadStatus
+} from "../controllers/download.controller.js";
 
 
 const router = express.Router();
@@ -9,5 +12,6 @@ const router = express.Router();
 router.post("/info", extractVideoInfo);
 router.post("/start", startDownload);
 router.get("/file/:jobId", downloadFile);
+router.get("/progress/:jobId", getDownloadStatus);
 
 export default router;
