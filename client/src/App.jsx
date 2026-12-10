@@ -53,9 +53,12 @@ function App() {
 
 const handleDownload = async () => {
   setDownloading(true);
+  setProgress(0);
+  setDownloadStatus("downloading");
   setError("");
 
   try {
+    // Start the download
     const response = await fetch(
       "http://localhost:5000/api/download/start",
       {
@@ -63,30 +66,53 @@ const handleDownload = async () => {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          url,
-          quality,
-        }),
+        body: JSON.stringify({ url, quality }),
       }
     );
 
     const result = await response.json();
 
     if (!response.ok) {
-      throw new Error(result.message || "Download failed");
+      throw new Error(result.message || "Could not start download");
     }
 
     const jobId = result.data.jobId;
 
-    const downloadUrl =
-      `http://localhost:5000/api/download/file/${jobId}`;
+    // Check progress every second
+    while (true) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
 
-    window.location.href = downloadUrl;
+      const progressResponse = await fetch(
+        `http://localhost:5000/api/download/progress/${jobId}`
+      );
 
-  } catch (err) {
-    setError(err.message);
-  } finally {
+      const progressResult = await progressResponse.json();
+
+      if (!progressResponse.ok) {
+        throw new Error(progressResult.message || "Could not fetch progress");
+      }
+
+      const job = progressResult.data;
+
+      setProgress(job.progress);
+      setDownloadSpeed(job.speed);
+      setEta(job.eta);
+      setDownloadStatus(job.status);
+
+      if (job.status === "failed") {
+        throw new Error(job.error || "Download failed");
+      }
+
+      if (job.status === "completed") {
+        window.location.href =
+          `http://localhost:5000/api/download/file/${jobId}`;
+        break;
+      }
+    }
+  } catch (error) {
+    setError(error.message);
     setDownloading(false);
+    setDownloadStatus("failed");
   }
 };
 
@@ -198,6 +224,35 @@ const handleDownload = async () => {
 
           </div>
         )}
+        {downloading && (
+  <div className="mt-6 space-y-3">
+
+    <div className="flex justify-between text-sm">
+      <span className="font-medium text-gray-700">
+        {downloadStatus === "downloading"
+          ? "Downloading..."
+          : "Processing..."}
+      </span>
+
+      <span className="font-semibold text-blue-600">
+        {progress.toFixed(1)}%
+      </span>
+    </div>
+
+    <div className="h-3 w-full overflow-hidden rounded-full bg-gray-200">
+      <div
+        className="h-full rounded-full bg-blue-600 transition-all duration-500"
+        style={{ width: `${progress}%` }}
+      />
+    </div>
+
+    <div className="flex justify-between text-xs text-gray-500">
+      <span>{downloadSpeed || "Calculating speed..."}</span>
+      <span>{eta ? `ETA: ${eta}` : "Calculating time..."}</span>
+    </div>
+
+  </div>
+)}
 
         <p className="mt-4 text-xs text-slate-400">
           Supported platforms depend on yt-dlp.
