@@ -46,10 +46,12 @@ export async function startDownload(req, res) {
       });
     }
 
-    const result = await downloadVideo(
-      url,
-      Number(quality)
-    );
+    // const result = await downloadVideo(
+    //   url,
+    //   Number(quality)
+    // );
+    
+    const result = downloadVideo(url, quality);
 
     res.json({
       success: true,

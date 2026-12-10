@@ -8,6 +8,10 @@ function App() {
   const [error, setError] = useState("");
   const [quality, setQuality] = useState(720);
   const [downloading, setDownloading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [downloadSpeed, setDownloadSpeed] = useState(null);
+  const [eta, setEta] = useState(null);
+  const [downloadStatus, setDownloadStatus] = useState("");
 
   const handleFetch = async () => {
     if (!url.trim()) {
