@@ -12,6 +12,7 @@ function App() {
   const [downloadSpeed, setDownloadSpeed] = useState(null);
   const [eta, setEta] = useState(null);
   const [downloadStatus, setDownloadStatus] = useState("");
+  const [downloadedBytes, setDownloadedBytes] = useState(0);
   const apiBase = import.meta.env.VITE_API_URL || "";
   const pollingCancelled = useRef(false);
 
@@ -32,6 +33,7 @@ function App() {
     setProgress(0);
     setDownloadSpeed(null);
     setEta(null);
+    setDownloadedBytes(0);
 
     try {
       const response = await fetch(`${apiBase}/api/download/info`, {
@@ -62,27 +64,33 @@ function App() {
     setDownloadStatus("starting");
     setDownloadSpeed(null);
     setEta(null);
+    setDownloadedBytes(0);
     setError("");
     pollingCancelled.current = false;
 
     try {
-      const response = await fetch(`${apiBase}/api/download/start`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url, quality }),
-      });
+      const jobId = globalThis.crypto?.randomUUID
+        ? globalThis.crypto.randomUUID()
+        : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (character) => {
+            const random = Math.floor(Math.random() * 16);
+            const value = character === "x" ? random : (random & 3) | 8;
+            return value.toString(16);
+          });
 
-      const result = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        throw new Error(result.message || "Could not start the download.");
-      }
-
-      const jobId = result.data?.jobId;
-      if (!jobId) throw new Error("The download job could not be created.");
+      const streamUrl =
+        `${apiBase}/api/download/stream/${jobId}` +
+        `?url=${encodeURIComponent(url.trim())}` +
+        `&quality=${quality}`;
+      const link = document.createElement("a");
+      link.href = streamUrl;
+      link.download = `${video.title || "video"}-${quality}p.mp4`;
+      link.rel = "noopener";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
 
       while (!pollingCancelled.current) {
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await new Promise((resolve) => setTimeout(resolve, 500));
         if (pollingCancelled.current) break;
 
         const progressResponse = await fetch(
@@ -100,8 +108,9 @@ function App() {
           : 0;
 
         setProgress(safeProgress);
-        setDownloadSpeed(job?.speed || null);
-        setEta(job?.eta || null);
+        setDownloadSpeed(job?.speed && !/unknown/i.test(job.speed) ? job.speed : null);
+        setEta(job?.eta && !/unknown|^na$/i.test(job.eta) ? job.eta : null);
+        setDownloadedBytes(Number(job?.bytesDownloaded) || 0);
         setDownloadStatus(job?.status || "downloading");
 
         if (job?.status === "failed") {
@@ -109,32 +118,6 @@ function App() {
         }
 
         if (job?.status === "completed") {
-          const fileResponse = await fetch(
-            `${apiBase}/api/download/file/${jobId}`
-          );
-
-          if (!fileResponse.ok) {
-            throw new Error("The completed file could not be downloaded.");
-          }
-
-          const blob = await fileResponse.blob();
-          const objectUrl = window.URL.createObjectURL(blob);
-          const link = document.createElement("a");
-          const invalidFilenameCharacters = '<>:"/\\|?*';
-          const safeTitle = Array.from(video.title || "video")
-            .filter((character) => (
-              character.charCodeAt(0) >= 32 &&
-              !invalidFilenameCharacters.includes(character)
-            ))
-            .join("")
-            .slice(0, 120);
-
-          link.href = objectUrl;
-          link.download = `${safeTitle || "video"}.mp4`;
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
-          window.URL.revokeObjectURL(objectUrl);
           setDownloading(false);
           setDownloadStatus("completed");
           break;
@@ -155,6 +138,7 @@ function App() {
     setDownloading(false);
     setDownloadStatus("");
     setProgress(0);
+    setDownloadedBytes(0);
   };
 
   const formatDuration = (duration) => {
@@ -168,6 +152,11 @@ function App() {
     return hours
       ? `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
       : `${minutes}:${String(seconds).padStart(2, "0")}`;
+  };
+
+  const formatBytes = (bytes) => {
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
   return (
@@ -274,7 +263,7 @@ function App() {
                   {downloading ? (
                     <>
                       <span className="button-spinner" aria-hidden="true" />
-                      Processing
+                      {downloadStatus === "starting" ? "Preparing" : "Downloading"}
                     </>
                   ) : (
                     <>
@@ -292,10 +281,12 @@ function App() {
                   <div className="progress-label">
                     <span>
                       {downloadStatus === "starting"
-                        ? "Starting download..."
-                        : "Downloading..."}
+                        ? "Preparing video..."
+                        : downloadedBytes > 0
+                          ? `${formatBytes(downloadedBytes)} downloaded`
+                          : "Connecting to video source..."}
                     </span>
-                    <strong>{progress.toFixed(0)}%</strong>
+                    {progress > 0 && <strong>{progress.toFixed(0)}%</strong>}
                   </div>
                   <div
                     className="progress-track"
@@ -305,7 +296,7 @@ function App() {
                     aria-valuenow={progress}
                   >
                     <div
-                      className="progress-fill"
+                      className={`progress-fill${progress === 0 ? " is-indeterminate" : ""}`}
                       style={{ width: `${progress}%` }}
                     />
                   </div>

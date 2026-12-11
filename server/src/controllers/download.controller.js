@@ -1,6 +1,6 @@
 import { getVideoInfo } from "../services/ytdlp.service.js";
 import { downloadVideo } from "../services/ytdlp.service.js";
-import { getDownloadProgress } from "../services/ytdlp.service.js";
+import { getDownloadProgress, streamVideo } from "../services/ytdlp.service.js";
 import fs from "fs";
 import path from "path";
 import { DOWNLOADS_DIR, ensureDownloadsDir } from "../config/downloads.js";
@@ -14,6 +14,12 @@ function isValidVideoUrl(value) {
   } catch {
     return false;
   }
+}
+
+function isValidJobId(value) {
+  return typeof value === "string" &&
+    value.length === 36 &&
+    /^[0-9a-f-]{36}$/i.test(value);
 }
 
 //function to get video information
@@ -78,7 +84,7 @@ export function downloadFile(req, res) {
   const { jobId } = req.params;
 
   // Validate job ID
-  if (!/^[0-9a-f-]{36}$/i.test(jobId)) {
+  if (!isValidJobId(jobId)) {
     return res.status(400).json({
       success: false,
       message: "Invalid job ID"
@@ -112,6 +118,7 @@ export function downloadFile(req, res) {
 export function getDownloadStatus(req, res) {
   const { jobId } = req.params;
 
+  res.setHeader("Cache-Control", "no-store");
   const job = getDownloadProgress(jobId);
 
   if (!job) {
@@ -125,4 +132,34 @@ export function getDownloadStatus(req, res) {
     success: true,
     data: job
   });
+}
+
+export function streamDownload(req, res) {
+  const { jobId } = req.params;
+  const { url, quality } = req.query;
+  const numericQuality = Number(quality);
+  const allowedQualities = [360, 480, 720, 1080, 1440, 2160];
+
+  if (!isValidJobId(jobId)) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid job ID"
+    });
+  }
+
+  if (!isValidVideoUrl(url) || !allowedQualities.includes(numericQuality)) {
+    return res.status(400).json({
+      success: false,
+      message: "A valid HTTP or HTTPS URL and supported quality are required"
+    });
+  }
+
+  try {
+    streamVideo(url, numericQuality, jobId, res);
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Video download failed"
+    });
+  }
 }
