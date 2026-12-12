@@ -134,11 +134,40 @@ export function getDownloadStatus(req, res) {
   });
 }
 
+// export function streamDownload(req, res) {
+//   const { jobId } = req.params;
+//   const { url, quality } = req.query;
+//   const numericQuality = Number(quality);
+//   const allowedQualities = [360, 480, 720, 1080, 1440, 2160];
+
+//   if (!isValidJobId(jobId)) {
+//     return res.status(400).json({
+//       success: false,
+//       message: "Invalid job ID"
+//     });
+//   }
+
+//   if (!isValidVideoUrl(url) || !allowedQualities.includes(numericQuality)) {
+//     return res.status(400).json({
+//       success: false,
+//       message: "A valid HTTP or HTTPS URL and supported quality are required"
+//     });
+//   }
+
+//   try {
+//     streamVideo(url, numericQuality, jobId, res);
+//   } catch (error) {
+//     res.status(500).json({
+//       success: false,
+//       message: error.message || "Video download failed"
+//     });
+//   }
+// }
+const allowedQualities = new Set([360, 480, 720, 1080, 1440, 2160]);
+
 export function streamDownload(req, res) {
   const { jobId } = req.params;
   const { url, quality } = req.query;
-  const numericQuality = Number(quality);
-  const allowedQualities = [360, 480, 720, 1080, 1440, 2160];
 
   if (!isValidJobId(jobId)) {
     return res.status(400).json({
@@ -147,7 +176,16 @@ export function streamDownload(req, res) {
     });
   }
 
-  if (!isValidVideoUrl(url) || !allowedQualities.includes(numericQuality)) {
+  // Query values can be strings, arrays (?url=a&url=b) or objects (?url[x]=y),
+  // so check the type before validating or coercing anything
+  const numericQuality =
+    typeof quality === "string" && /^\d+$/.test(quality) ? Number(quality) : NaN;
+
+  if (
+    typeof url !== "string" ||
+    !isValidVideoUrl(url) ||
+    !allowedQualities.has(numericQuality)
+  ) {
     return res.status(400).json({
       success: false,
       message: "A valid HTTP or HTTPS URL and supported quality are required"
@@ -155,11 +193,28 @@ export function streamDownload(req, res) {
   }
 
   try {
-    streamVideo(url, numericQuality, jobId, res);
+    const started = streamVideo(url, numericQuality, jobId, res);
+
+    // streamVideo returns false without touching the response (e.g. duplicate job ID).
+    // Previously nothing was sent here, so the request hung until it timed out.
+    if (!started) {
+      return res.status(409).json({
+        success: false,
+        message: "A download with this job ID already exists"
+      });
+    }
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || "Video download failed"
-    });
+    console.error(`Download ${jobId} failed to start:`, error);
+
+    if (res.headersSent) {
+      // Headers and possibly body bytes are already out, so we can't send JSON.
+      // Destroying the socket makes the client see a failed download.
+      res.destroy();
+    } else {
+      res.status(500).json({
+        success: false,
+        message: "Video download failed"
+      });
+    }
   }
 }
