@@ -365,7 +365,7 @@ export function streamVideo(url, quality, jobId, response) {
     "--merge-output-format", "mp4",
     "-f", format,
     "-o", "-",
-    "--",                       // stop option parsing so the URL can never be read as a flag
+    "--",                       
     parsedUrl.href
   ], { windowsHide: true });
 
